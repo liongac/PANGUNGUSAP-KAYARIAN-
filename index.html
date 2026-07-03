@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="tl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uri ng Pangungusap Ayon sa Kayarian (Pac-Man Style)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Quicksand:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        'pixel': ['"Press Start 2P"', 'cursive'],
+                        'body': ['Quicksand', 'sans-serif']
+                    },
+                    colors: {
+                        pacpastel: {
+                            bg: '#E0F7FA',       
+                            maze: '#FFB6C1',     
+                            pacman: '#FFF176',   
+                            ghost1: '#FF9AA2',   
+                            ghost2: '#FFDAC1',   
+                            ghost3: '#C7CEEA',   
+                            ghost4: '#E2F0CB',   
+                            text: '#4A4A4A'      
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #B2EBF2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            font-family: 'Quicksand', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 16:9 Aspect Ratio Container */
+        #game-container {
+            width: 100vw;
+            max-width: 1280px;
+            aspect-ratio: 16 / 9;
+            position: relative;
+            background-color: #E0F7FA;
+            border: 8px solid #FFB6C1;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        /* Maze Walls */
+        .maze-wall {
+            position: absolute;
+            background-color: #FFB6C1;
+            border-radius: 10px;
+            box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+
+        /* Pacman Pure CSS Animation & Rotation */
+        .pacman-char {
+            width: 0px;
+            height: 0px;
+            border-right: 30px solid transparent;
+            border-top: 30px solid #FFF176;
+            border-left: 30px solid #FFF176;
+            border-bottom: 30px solid #FFF176;
+            border-radius: 50%;
+            animation: chomp 0.4s infinite;
+            position: absolute;
+            transition: left 1s linear, top 1s linear, transform 0.3s;
+            z-index: 20;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+            /* Base transform setup */
+            transform: translate(-50%, -50%) rotate(0deg);
+        }
+
+        @keyframes chomp {
+            0%, 100% { border-right: 30px solid transparent; }
+            50% { border-right: 30px solid #FFF176; }
+        }
+
+        /* Dots along the maze path */
+        .path-dot {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: #FFD54F;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+
+        .ghost-node {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            cursor: pointer;
+            transition: opacity 0.3s;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.1));
+            z-index: 15;
+        }
+        .ghost-node:hover:not(.disabled) {
+            transform: translate(-50%, -60%) scale(1.1);
+        }
+        .ghost-node.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            filter: grayscale(100%);
+        }
+        .ghost-node.eaten {
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0);
+        }
+        
+        .pulse-anim {
+            animation: ghostPulse 1.5s infinite;
+        }
+        @keyframes ghostPulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -60%) scale(1.1); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        /* UI Elements */
+        .pixel-text {
+            font-family: 'Press Start 2P', cursive;
+            text-shadow: 1px 1px 0px rgba(0,0,0,0.1);
+        }
+
+        /* Modal Background */
+        .modal-overlay {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(8px);
+        }
+
+        /* Adjusted Certificate */
+        #certificate {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            border: 8px solid #FFB6C1;
+            width: 100%;
+            max-width: 900px;
+            max-height: 95vh;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            50% { transform: translateX(10px); }
+            75% { transform: translateX(-10px); }
+        }
+        .shake-err { animation: shake 0.4s; }
+
+        /* Custom Buttons */
+        .btn-choice {
+            transition: all 0.2s;
+            border-bottom-width: 4px;
+        }
+        .btn-choice:active:not(:disabled) {
+            transform: translateY(4px);
+            border-bottom-width: 0px;
+        }
+        .btn-choice:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Points floating animation */
+        @keyframes floatScore {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, calc(-50% - 50px)) scale(1.2); opacity: 0; }
+        }
+        .floating-score {
+            position: absolute;
+            color: #FF7043;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 1.5rem;
+            animation: floatScore 1s forwards;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Screen 1: Start Screen -->
+    <div id="start-screen" class="absolute inset-0 flex flex-col justify-center items-center z-50 bg-pacpastel-bg/90 backdrop-blur-sm">
+        <div class="flex items-center gap-4 mb-4">
+            <i class="fas fa-ghost text-4xl text-pacpastel-ghost1"></i>
+            <i class="fas fa-ghost text-4xl text-pacpastel-ghost3"></i>
+            <i class="fas fa-ghost text-4xl text-pacpastel-ghost2"></i>
+        </div>
+        <h1 class="pixel-text text-2xl md:text-5xl text-pacpastel-text text-center mb-4 leading-tight tracking-wide">
+            PANGUNGUSAP<br><span class="text-pink-400">MAZE</span>
+        </h1>
+        <p class="text-pacpastel-text text-base md:text-xl font-body font-bold mb-8 text-center max-w-lg px-4 bg-white/50 p-4 rounded-xl">
+            Alamin ang mga Uri ng Pangungusap ayon sa Kayarian!<br>
+            <span class="text-sm font-normal text-pink-600">(May temang Kalusugan, Kalikasan, at Edukasyon)</span>
+        </p>
+        
+        <div class="bg-white p-8 rounded-3xl shadow-xl w-11/12 max-w-md border-4 border-pink-300">
+            <label class="block font-bold text-gray-700 mb-3 text-center">Ano ang iyong pangalan?</label>
+            <input type="text" id="player-name" class="w-full border-2 border-blue-200 rounded-xl p-3 mb-6 text-xl font-bold focus:outline-none focus:border-pink-400 text-center bg-blue-50" placeholder="I-type dito...">
+            <button onclick="startGame()" class="w-full bg-yellow-400 hover:bg-yellow-300 text-yellow-900 font-bold py-4 px-4 rounded-xl border-b-4 border-yellow-500 active:border-b-0 active:translate-y-1 transition-all pixel-text text-xs md:text-sm shadow-md">
+                MAGLARO NA!
+            </button>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-40 text-pacpastel-text font-bold font-body text-sm sm:text-base md:text-lg hidden pointer-events-none" id="hud">
+        <div class="flex flex-col gap-1 bg-white/80 px-4 py-2 rounded-2xl shadow-sm border-2 border-white pointer-events-auto">
+            <div><i class="fas fa-user text-blue-400"></i> <span id="hud-name">JUAN</span></div>
+            <div><i class="fas fa-heart text-red-400"></i> <span id="hud-lives">❤️❤️</span></div>
+        </div>
+        <div class="flex flex-col gap-1 text-right bg-white/80 px-4 py-2 rounded-2xl shadow-sm border-2 border-white pointer-events-auto">
+            <div><i class="fas fa-star text-yellow-400"></i> ISKOR: <span id="hud-score" class="text-yellow-600 font-pixel text-sm">0</span></div>
+            <div><i class="fas fa-flag text-green-400"></i> ANTAS: <span id="hud-level" class="text-green-600 font-pixel text-sm">1</span></div>
+        </div>
+        <!-- Audio Toggle -->
+        <button onclick="toggleAudio()" class="absolute top-4 right-1/2 transform translate-x-1/2 bg-white/80 p-3 rounded-full hover:bg-white shadow-md border-2 border-pink-200 transition text-pacpastel-text pointer-events-auto">
+            <i id="audio-icon" class="fas fa-volume-up text-xl"></i>
+        </button>
+    </div>
+
+    <!-- Screen 2: Level Intro Screen -->
+    <div id="level-intro-screen" class="absolute inset-0 flex justify-center items-center z-50 bg-pacpastel-bg/95 hidden">
+        <div class="text-center bg-white p-10 rounded-3xl border-4 border-blue-300 shadow-2xl">
+            <i class="fas fa-play-circle text-6xl text-blue-400 mb-4 animate-bounce"></i>
+            <h2 id="level-title" class="pixel-text text-2xl md:text-4xl text-gray-700 leading-loose mb-2">
+                ANTAS 1
+            </h2>
+            <p id="level-subtitle" class="text-pink-500 font-bold font-body text-xl md:text-2xl">Kalusugan at Well-being</p>
+        </div>
+    </div>
+
+    <!-- Screen 3: Game Area (Maze) -->
+    <div id="game-area" class="absolute inset-0 z-30 hidden">
+        <!-- Maze Boundaries (Static for all levels to make a snake path) -->
+        <!-- Top straight (x: 10 to 80, y: 30) -->
+        <div class="maze-wall" style="top: 20%; left: 8%; width: 74%; height: 20%;"></div>
+        <!-- Right drop (x: 80, y: 30 to 50) -->
+        <div class="maze-wall" style="top: 38%; left: 72%; width: 10%; height: 24%;"></div>
+        <!-- Middle left (x: 80 to 20, y: 50) -->
+        <div class="maze-wall" style="top: 50%; left: 18%; width: 60%; height: 20%;"></div>
+        <!-- Left drop (x: 20, y: 50 to 80) -->
+        <div class="maze-wall" style="top: 68%; left: 18%; width: 10%; height: 22%;"></div>
+        <!-- Bottom straight (x: 20 to 80, y: 80) -->
+        <div class="maze-wall" style="top: 80%; left: 26%; width: 56%; height: 10%;"></div>
+
+        <!-- The Path Container -->
+        <div id="path-container">
+            <!-- Dynamically populated dots and ghosts -->
+        </div>
+        
+        <!-- Pacman Player -->
+        <div id="player" class="pacman-char" style="left: 10%; top: 30%;"></div>
+    </div>
+
+    <!-- Question Modal -->
+    <div id="question-modal" class="absolute inset-0 flex justify-center items-center z-50 modal-overlay hidden">
+        <div id="modal-content" class="bg-white w-11/12 max-w-4xl rounded-3xl shadow-2xl overflow-hidden border-4 border-pink-300 transform transition-transform scale-95">
+            <div class="bg-pink-100 p-5 flex justify-between items-center text-gray-800 border-b-2 border-pink-200">
+                <h3 class="font-bold text-xl font-body flex items-center gap-2">
+                    <i class="fas fa-ghost text-pink-400"></i> <span id="q-title">Tanong #1</span>
+                </h3>
+                <div class="flex items-center gap-2 font-bold bg-white py-1.5 px-4 rounded-full shadow-sm text-sm">
+                    <i class="fas fa-heart text-red-400"></i> <span id="modal-chances">2</span> Pagkakataon
+                </div>
+            </div>
+            
+            <div class="p-6 md:p-8 flex flex-col items-center bg-blue-50/50">
+                <p id="q-text" class="text-lg md:text-3xl font-extrabold text-gray-700 text-center mb-6 leading-relaxed px-4">
+                    Ang sentence ay nandito.
+                </p>
+
+                <!-- Feedback Area -->
+                <div id="q-feedback" class="w-full text-center font-bold text-lg md:text-xl p-4 mb-4 rounded-xl hidden shadow-inner"></div>
+
+                <!-- Choices -->
+                <div id="q-choices" class="w-full grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Buttons generated by JS -->
+                </div>
+
+                <!-- Next Button -->
+            <button id="next-btn" onclick="nextQuestion()" class="mt-6 w-full bg-green-400 hover:bg-green-300 text-green-900 font-bold py-4 rounded-xl border-b-4 border-green-500 hidden font-body text-xl transition-all active:translate-y-1 active:border-b-0 shadow-md">
+                Sige, Ituloy ang Paglalakbay! <i class="fas fa-arrow-right ml-2"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Certificate Screen -->
+<div id="certificate-screen" class="absolute inset-0 z-50 bg-black/80 hidden">
+    <div class="w-full h-full flex items-center justify-center p-4">
+        <div id="certificate" class="rounded-2xl shadow-2xl p-6 md:p-12 flex flex-col items-center justify-center text-center">
+            <!-- Certificate Borders & BG accents -->
+            <div class="absolute top-0 left-0 w-full h-4 bg-pink-300"></div>
+            <div class="absolute bottom-0 left-0 w-full h-4 bg-blue-300"></div>
+            
+            <div class="absolute top-8 left-8 text-4xl text-pink-400 opacity-20 hidden md:block"><i class="fas fa-ghost"></i></div>
+            <div class="absolute top-8 right-8 text-4xl text-blue-400 opacity-20 hidden md:block"><i class="fas fa-ghost"></i></div>
+
+            <h3 class="text-xs md:text-lg font-bold text-gray-500 uppercase tracking-widest mb-1 mt-4">Mababang Paaralan ng</h3>
+            <h2 class="text-xl md:text-3xl font-extrabold text-green-600 mb-6 uppercase tracking-wide drop-shadow-sm">De La Salle Santiago Zobel</h2>
+            
+            <h1 class="text-2xl md:text-5xl font-bold text-gray-800 mb-4 font-pixel leading-tight text-center">
+                SERTIPIKO<br><span class="text-lg md:text-2xl font-body mt-2 inline-block">NG PAGKILALA</span>
+            </h1>
+            
+            <p class="text-base md:text-xl text-gray-600 mb-2 font-bold">Iginagawad kay:</p>
+            <p id="cert-name" class="text-3xl md:text-5xl font-extrabold text-blue-500 mb-6 border-b-4 border-pink-200 pb-2 inline-block min-w-[50%]"></p>
+            
+            <p class="text-base md:text-lg text-gray-600 max-w-2xl leading-relaxed mb-6 font-bold px-4">
+                Para sa matagumpay na pagkumpleto ng larong maze tungkol sa<br>
+                <span class="text-pink-500 text-xl md:text-2xl">Uri ng Pangungusap Ayon sa Kayarian</span>.
+            </p>
+
+            <div class="flex items-center justify-center gap-4 text-xl md:text-2xl font-bold text-gray-700 mt-2 mb-6 bg-white py-3 px-6 rounded-full shadow-sm border-2 border-yellow-200">
+                Panghuling Iskor: <span id="cert-score" class="text-yellow-500 text-3xl md:text-4xl mx-2 font-pixel">150</span> <i class="fas fa-star text-yellow-400"></i>
+            </div>
+
+            <button onclick="location.reload()" class="bg-pink-400 hover:bg-pink-300 text-white px-8 py-3 rounded-full font-bold shadow-lg transition-all border-b-4 border-pink-600 active:border-b-0 active:translate-y-1 hide-on-print text-lg mb-4">
+                <i class="fas fa-redo-alt mr-2"></i> Maglaro Muli
+            </button>
+        </div>
+    </div>
+</div>
+</div>
+
+<script>
+    // --- Data: Mga Tanong (Nirebisa base sa Tema at patakaran ng Tambalan) ---
+    const levelsData = [
+        {
+            level: 1,
+            title: "ANTAS 1",
+            subtitle: "Kalusugan at Well-being (Madali)",
+            questions: [
+                { q: "Kumakain ng masusustansyang gulay at prutas si Anna araw-araw.", answer: "Payak" },
+                { q: "Nag-eehersisyo ako tuwing umaga at umiinom ako ng maraming tubig.", answer: "Tambalan" },
+                { q: "Lalakas ang iyong resistensya kung matutulog ka nang maaga.", answer: "Hugnayan" },
+                { q: "Gusto niyang maglaro sa labas ngunit kailangan niyang magpahinga.", answer: "Tambalan" },
+                { q: "Ang malinis na katawan ay mabisang panlaban sa sakit.", answer: "Payak" }
+            ]
+        },
+        {
+            level: 2,
+            title: "ANTAS 2",
+            subtitle: "Pangangalaga sa Kapaligiran (Katamtaman)",
+            questions: [
+                { q: "Kapag nagtatanim tayo ng mga puno, nakakatulong tayo sa kalikasan.", answer: "Hugnayan" },
+                { q: "Nagwawalis ng bakuran si Kuya habang nagdidilig naman ng halaman si Ate.", answer: "Tambalan" },
+                { q: "Nagpulot ng kalat ang mga bata at nagtanim sila ng puno upang gumanda ang paligid.", answer: "Langkapan" },
+                { q: "Ang mga itinatapong plastik sa dagat ay nakakasira sa mga yamang tubig.", answer: "Payak" },
+                { q: "Dahil sa maruming usok, mabilis nagkakasakit ang mga tao sa siyudad.", answer: "Hugnayan" }
+            ]
+        },
+        {
+            level: 3,
+            title: "ANTAS 3",
+            subtitle: "Edukasyon (Mahirap)",
+            questions: [
+                { q: "Nag-aaral nang mabuti si Ben at gumagawa siya ng takdang-aralin dahil gusto niyang makatapos.", answer: "Langkapan" },
+                { q: "Mahirap ang mahabang pagsusulit ngunit nakapasa pa rin ang buong klase.", answer: "Tambalan" },
+                { q: "Makakamit natin ang ating mga pangarap kapag tayo ay nagtiyaga sa pag-aaral.", answer: "Hugnayan" },
+                { q: "Nagbasa ng libro si Maria at nagsulat siya ng sanaysay upang matuwa ang kanyang guro.", answer: "Langkapan" },
+                { q: "Nakikinig nang mabuti ang mga mag-aaral habang nagpapaliwanag ang guro sa unahan.", answer: "Tambalan" }
+            ]
+        }
+    ];
+
+    const choicesArray = ["Payak", "Tambalan", "Hugnayan", "Langkapan"];
+    const ghostColors = ['text-pacpastel-ghost1', 'text-pacpastel-ghost2', 'text-pacpastel-ghost3', 'text-pacpastel-ghost4', 'text-pink-400'];
+
+    // Maze Coordinates para sa Path at Ghosts
+    // Gumagawa tayo ng ahas na kurba:
+    // Start -> (10, 30)
+    // Q0 -> (77, 30) (Gumagalaw pakanan)
+    // Q1 -> (77, 60) (Gumagalaw pababa)
+    // Q2 -> (23, 60) (Gumagalaw pakaliwa)
+    // Q3 -> (23, 85) (Gumagalaw pababa)
+    // Q4 -> (77, 85) (Gumagalaw pakanan)
+    const mazeNodes = [
+        { x: 10, y: 30, rotation: 0 },   // Start
+        { x: 77, y: 30, rotation: 0 },   // Q0 location
+        { x: 77, y: 60, rotation: 90 },  // Q1 location
+        { x: 23, y: 60, rotation: 180 }, // Q2 location
+        { x: 23, y: 85, rotation: 90 },  // Q3 location
+        { x: 77, y: 85, rotation: 0 }    // Q4 location
+    ];
+
+    // --- Game State ---
+    let gameState = {
+        name: "",
+        score: 0,
+        levelIndex: 0,
+        questionIndex: 0,
+        chances: 2,
+        isAudioOn: true
+    };
+
+    // --- Audio System ---
+    let audioCtx;
+    function initAudio() {
+        if (!audioCtx) {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (e) {
+                console.warn("Audio init failed:", e);
+            }
+        }
+    }
+
+    function playTone(freq, type, duration, vol=0.1) {
+        if (!gameState.isAudioOn) return;
+        initAudio();
+        if (!audioCtx) return;
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const sfx = {
+        start: () => { playTone(440, 'square', 0.1); setTimeout(() => playTone(554, 'square', 0.2), 100); setTimeout(() => playTone(659, 'square', 0.3), 300); },
+        waka: () => { playTone(300, 'triangle', 0.1); setTimeout(() => playTone(400, 'triangle', 0.1), 100); },
+        correct: () => { playTone(523.25, 'sine', 0.1); setTimeout(() => playTone(659.25, 'sine', 0.1), 100); setTimeout(() => playTone(783.99, 'sine', 0.2), 200); },
+        wrong: () => { playTone(200, 'sawtooth', 0.2); setTimeout(() => playTone(150, 'sawtooth', 0.3), 200); },
+        levelUp: () => { playTone(440, 'square', 0.1); setTimeout(() => playTone(554, 'square', 0.1), 150); setTimeout(() => playTone(659, 'square', 0.1), 300); setTimeout(() => playTone(880, 'square', 0.4), 450); }
+    };
+
+    function toggleAudio() {
+        gameState.isAudioOn = !gameState.isAudioOn;
+        const icon = document.getElementById('audio-icon');
+        if (gameState.isAudioOn) {
+            icon.className = 'fas fa-volume-up text-xl';
+        } else {
+            icon.className = 'fas fa-volume-mute text-xl text-gray-400';
+        }
+    }
+
+    // --- Game Logic ---
+    function startGame() {
+        const nameInputEl = document.getElementById('player-name');
+        const nameInput = nameInputEl.value.trim();
+        
+        if (!nameInput) {
+            nameInputEl.classList.add('border-red-500', 'bg-red-50');
+            nameInputEl.placeholder = "Pakilagay muna ang pangalan mo!";
+            return;
+        }
+        
+        nameInputEl.classList.remove('border-red-500', 'bg-red-50');
+        
+        initAudio();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        sfx.start();
+        
+        gameState.name = nameInput.toUpperCase();
+        document.getElementById('hud-name').innerText = gameState.name;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        
+        startLevel();
+    }
+
+    function startLevel() {
+        if (gameState.levelIndex >= levelsData.length) {
+            showCertificate();
+            return;
+        }
+
+        const levelData = levelsData[gameState.levelIndex];
+        document.getElementById('level-title').innerText = levelData.title;
+        document.getElementById('level-subtitle').innerText = levelData.subtitle;
+        document.getElementById('hud-level').innerText = levelData.level;
+        
+        gameState.questionIndex = 0;
+        
+        document.getElementById('level-intro-screen').classList.remove('hidden');
+        sfx.levelUp();
+        
+        setTimeout(() => {
+            document.getElementById('level-intro-screen').classList.add('hidden');
+            document.getElementById('game-area').classList.remove('hidden');
+            renderPath();
+        }, 2500);
+    }
+
+    function renderPath() {
+        const pathContainer = document.getElementById('path-container');
+        pathContainer.innerHTML = '';
+        
+        // Reset player position at Start Node (index 0)
+        const player = document.getElementById('player');
+        player.style.left = `${mazeNodes[0].x}%`;
+        player.style.top = `${mazeNodes[0].y}%`;
+        player.style.transform = `translate(-50%, -50%) rotate(0deg)`;
+        player.style.opacity = '1';
+
+        const questions = levelsData[gameState.levelIndex].questions;
+        
+        // Render Ghosts on Question Nodes (indices 1 to 5)
+        for (let i = 0; i < questions.length; i++) {
+            const targetNode = mazeNodes[i + 1];
+            const prevNode = mazeNodes[i];
+
+            // Render dot trace lines
+            drawDotsBetween(prevNode.x, prevNode.y, targetNode.x, targetNode.y, pathContainer);
+
+            // Ghost node
+            const node = document.createElement('i');
+            node.className = `fas fa-ghost ghost-node ${ghostColors[i % ghostColors.length]} ${i === 0 ? 'pulse-anim' : 'disabled'}`;
+            node.style.left = `${targetNode.x}%`;
+            node.style.top = `${targetNode.y}%`;
+            node.id = `ghost-${i}`;
+            
+            node.onclick = () => {
+                if (i === gameState.questionIndex && !node.classList.contains('disabled')) {
+                    openQuestion(i);
+                }
+            };
+            
+            pathContainer.appendChild(node);
+        }
+    }
+
+    function drawDotsBetween(x1, y1, x2, y2, container) {
+        // Simple dot interpolation for straight horizontal or vertical lines
+        const steps = 4;
+        for (let i = 1; i < steps; i++) {
+            let px = x1 + (x2 - x1) * (i / steps);
+            let py = y1 + (y2 - y1) * (i / steps);
+            
+            const dot = document.createElement('div');
+            dot.className = 'path-dot';
+            dot.style.left = `${px}%`;
+            dot.style.top = `${py}%`;
+            container.appendChild(dot);
+        }
+    }
+
+    function openQuestion(qIndex) {
+        const levelData = levelsData[gameState.levelIndex];
+        const qData = levelData.questions[qIndex];
+        
+        gameState.chances = 2;
+        updateChancesUI();
+        
+        document.getElementById('q-title').innerText = `Tanong #${qIndex + 1}`;
+        document.getElementById('q-text').innerText = qData.q;
+        
+        const feedbackEl = document.getElementById('q-feedback');
+        feedbackEl.classList.add('hidden');
+        feedbackEl.className = 'w-full text-center font-bold text-lg md:text-xl p-4 mb-4 rounded-xl hidden shadow-inner';
+        
+        const choicesContainer = document.getElementById('q-choices');
+        choicesContainer.innerHTML = '';
+        
+        choicesArray.forEach(choice => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-choice bg-blue-100 hover:bg-blue-200 text-blue-900 font-bold py-4 px-6 rounded-xl border-b-4 border-blue-300 text-lg md:text-xl';
+            btn.innerText = choice;
+            btn.onclick = () => checkAnswer(choice, qData.answer, btn);
+            choicesContainer.appendChild(btn);
+        });
+
+        document.getElementById('next-btn').classList.add('hidden');
+        
+        const modal = document.getElementById('question-modal');
+        const modalContent = document.getElementById('modal-content');
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            modalContent.classList.remove('scale-95');
+            modalContent.classList.add('scale-100');
+        }, 10);
+    }
+
+    function updateChancesUI() {
+        const chancesSpan = document.getElementById('modal-chances');
+        chancesSpan.innerText = gameState.chances;
+        const heartsDisplay = document.getElementById('hud-lives');
+        heartsDisplay.innerText = '❤️'.repeat(gameState.chances) + '🤍'.repeat(2 - gameState.chances);
+    }
+
+    function checkAnswer(selected, correct, btnEl) {
+        const feedbackEl = document.getElementById('q-feedback');
+        feedbackEl.classList.remove('hidden');
+
+        if (selected === correct) {
+            // Correct Answer - May Wink Emoji 😉
+            sfx.correct();
+            btnEl.classList.replace('bg-blue-100', 'bg-green-400');
+            btnEl.classList.replace('border-blue-300', 'border-green-600');
+            btnEl.classList.add('text-white');
+            
+            let points = gameState.chances === 2 ? 20 : 10;
+            gameState.score += points;
+            document.getElementById('hud-score').innerText = gameState.score;
+            
+            feedbackEl.innerText = `Tama! 😉 Nakakuha ka ng ${points} puntos.`;
+            feedbackEl.classList.add('bg-green-100', 'text-green-800', 'border-2', 'border-green-300');
+            
+            endQuestionSession();
+        } else {
+            // Wrong Answer - May Crying Emoji 😭
+            sfx.wrong();
+            gameState.chances--;
+            updateChancesUI();
+            
+            btnEl.classList.replace('bg-blue-100', 'bg-red-200');
+            btnEl.classList.replace('border-blue-300', 'border-red-400');
+            btnEl.disabled = true;
+
+            const modalContent = document.getElementById('modal-content');
+            modalContent.classList.remove('shake-err');
+            void modalContent.offsetWidth; 
+            modalContent.classList.add('shake-err');
+
+            if (gameState.chances > 0) {
+                feedbackEl.innerText = "Mali. 😭 May isa ka pang pagkakataon! Subukan muli.";
+                feedbackEl.classList.remove('bg-green-100', 'text-green-800', 'border-green-300');
+                feedbackEl.classList.add('bg-red-100', 'text-red-800', 'border-2', 'border-red-300');
+            } else {
+                feedbackEl.innerText = `Mali. 😭 Ang tamang sagot ay: ${correct}`;
+                feedbackEl.classList.remove('bg-green-100', 'text-green-800');
+                feedbackEl.classList.add('bg-red-200', 'text-red-900', 'border-2', 'border-red-400');
+                endQuestionSession();
+            }
+        }
+    }
+
+    function endQuestionSession() {
+        const btns = document.querySelectorAll('.btn-choice');
+        btns.forEach(b => b.disabled = true);
+        document.getElementById('next-btn').classList.remove('hidden');
+    }
+
+    function nextQuestion() {
+        const modal = document.getElementById('question-modal');
+        const modalContent = document.getElementById('modal-content');
+        modalContent.classList.remove('scale-100');
+        modalContent.classList.add('scale-95');
+        
+        setTimeout(() => {
+            modal.classList.add('hidden');
+            
+            // Move Pacman to eaten ghost (Node index + 1)
+            const targetNode = mazeNodes[gameState.questionIndex + 1];
+            const player = document.getElementById('player');
+            
+            // Adjust rotation based on destination
+            player.style.transform = `translate(-50%, -50%) rotate(${targetNode.rotation}deg)`;
+            player.style.left = `${targetNode.x}%`;
+            player.style.top = `${targetNode.y}%`;
+            sfx.waka();
+
+            const currentGhost = document.getElementById(`ghost-${gameState.questionIndex}`);
+            currentGhost.classList.remove('pulse-anim');
+            currentGhost.classList.add('eaten');
+
+            if(gameState.chances > 0) {
+                const floatScore = document.createElement('div');
+                floatScore.className = 'floating-score';
+                floatScore.innerText = `+${gameState.chances === 2 ? 20 : 10}`;
+                floatScore.style.left = `${targetNode.x}%`;
+                floatScore.style.top = `${targetNode.y}%`;
+                document.getElementById('game-area').appendChild(floatScore);
+                setTimeout(() => floatScore.remove(), 1000);
+            }
+
+            document.getElementById('hud-lives').innerText = '❤️❤️';
+
+            setTimeout(() => {
+                gameState.questionIndex++;
+                if (gameState.questionIndex < levelsData[gameState.levelIndex].questions.length) {
+                    const nextGhost = document.getElementById(`ghost-${gameState.questionIndex}`);
+                    nextGhost.classList.remove('disabled');
+                    nextGhost.classList.add('pulse-anim');
+                } else {
+                    gameState.levelIndex++;
+                    document.getElementById('game-area').classList.add('hidden');
+                    startLevel();
+                }
+            }, 1200);
+
+        }, 200);
+    }
+
+    function showCertificate() {
+        document.getElementById('game-area').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        
+        const certScreen = document.getElementById('certificate-screen');
+        certScreen.classList.remove('hidden');
+        certScreen.classList.add('flex');
+        
+        document.getElementById('cert-name').innerText = gameState.name;
+        document.getElementById('cert-score').innerText = gameState.score;
+        sfx.levelUp(); 
+    }
+</script>
+</body>
+</html>
